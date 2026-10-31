@@ -986,13 +986,29 @@ let booted = false;
 
 // Always pull the newest data file. A stale cached copy is encrypted with the
 // OLD password, which looks exactly like "your password stopped working".
+// Live feed from Orbit (refreshed every morning from the CoStar alerts); the bundled
+// data.enc.js is only a fallback if Orbit can't be reached.
+const LIVE_FEED = 'https://orbit-crm.pullparcel.workers.dev/feed/aptoffer.enc.js';
 async function loadEnc(){
   if(window.__ENC) return window.__ENC;
-  const r = await fetch('data.enc.js?t=' + Date.now(), {cache:'no-store'});
-  if(!r.ok) throw new Error('could not load listing data (' + r.status + ')');
-  const txt = await r.text();
-  window.__ENC = JSON.parse(txt.replace(/^\s*window\.__ENC\s*=\s*/, '').replace(/;\s*$/, ''));
-  return window.__ENC;
+  const parse = txt => JSON.parse(txt.replace(/^\s*window\.__ENC\s*=\s*/, '').replace(/;\s*$/, ''));
+  for (const src of [LIVE_FEED, 'data.enc.js?t=' + Date.now()]) {
+    try {
+      const r = await fetch(src, {cache:'no-store'});
+      if(!r.ok) continue;
+      const txt = await r.text();
+      if(!/window\.__ENC/.test(txt)) continue;
+      window.__ENC = parse(txt);
+      showUpdated(window.__ENC.built);
+      return window.__ENC;
+    } catch(e) { /* try the next source */ }
+  }
+  throw new Error('could not load listing data');
+}
+function showUpdated(iso){
+  const el = document.querySelector('#brand p'); if(!el || !iso) return;
+  const d = new Date(iso + 'T12:00:00');
+  if(!isNaN(d)) el.textContent = 'Updated ' + d.toLocaleDateString('en-US', {month:'long', day:'numeric', year:'numeric'});
 }
 
 async function unlock(pw){
